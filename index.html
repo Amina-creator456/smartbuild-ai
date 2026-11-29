@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartBuild AI — подбор строительных материалов</title>
+  <meta name="description" content="SmartBuild AI: интеллектуальный подбор строительных материалов по бюджету, климату и приоритетам. Команда SMART BUILD.">
+  <meta name="theme-color" content="#0f3d2e">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#" data-nav="select" aria-label="SmartBuild AI">
+        <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+          <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f7a57"/><stop offset="1" stop-color="#0f3d2e"/></linearGradient></defs>
+          <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#lg)"/>
+          <path d="M11 25.5 24 14l13 11.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M15.5 23v11.5h17V23" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="24" cy="28.5" r="2.4" fill="#9be7c4"/>
+          <path d="M24 31v3.5M20.5 28.5H17M31 28.5h-3.5" stroke="#9be7c4" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-text">SmartBuild <b>AI</b></span>
+      </a>
+      <nav class="mainnav" aria-label="main">
+        <button class="navlink active" data-nav="select" data-i18n="nav_select">Подбор</button>
+        <button class="navlink" data-nav="kb" data-i18n="nav_kb">База материалов</button>
+        <button class="navlink" data-nav="about" data-i18n="nav_about">Как работает ИИ</button>
+      </nav>
+      <div class="lang" role="group" aria-label="Language">
+        <button class="lang-btn active" data-lang="ru">RU</button>
+        <button class="lang-btn" data-lang="kk">KZ</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ПОДБОР -->
+    <section id="view-select" class="view active">
+      <div class="hero">
+        <div class="container hero-inner">
+          <div class="hero-text">
+            <span class="eyebrow"><span class="dot"></span><span data-i18n="hero_eyebrow">ИИ-подбор строительных материалов</span></span>
+            <h1 data-i18n="hero_title">Правильный материал — за минуты, а не за несколько дней</h1>
+            <p data-i18n="hero_sub">Укажите вид работ, бюджет, регион и что для вас важнее. ИИ сравнит материалы из нашей базы и объяснит, что выбрать и почему.</p>
+            <ul class="hero-points">
+              <li data-i18n="hero_p1">Своя база с источниками</li>
+              <li data-i18n="hero_p2">Сравнительная таблица</li>
+              <li data-i18n="hero_p3">Русский и қазақ тілі</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="wizard card" id="wizard">
+          <ol class="stepper" id="stepper">
+            <li class="active" data-step="1"><span class="num">1</span><span data-i18n="step1">Вид работ</span></li>
+            <li data-step="2"><span class="num">2</span><span data-i18n="step2">Параметры</span></li>
+            <li data-step="3"><span class="num">3</span><span data-i18n="step3">Приоритеты</span></li>
+          </ol>
+
+          <div class="step active" data-step="1">
+            <h2 data-i18n="s1_title">Какие работы планируете?</h2>
+            <div class="cat-grid" id="catGrid"></div>
+          </div>
+
+          <div class="step" data-step="2">
+            <h2 data-i18n="s2_title">Объём, бюджет и условия</h2>
+            <div class="form-grid">
+              <label class="field">
+                <span class="label" data-i18n="area">Площадь работ</span>
+                <div class="input-wrap"><input id="area" type="number" inputmode="decimal" min="1" max="100000" step="1" value="100"><span class="suffix">м²</span></div>
+                <small class="hint" data-i18n="area_hint">Площадь стен, кровли, пола или фасада</small>
+              </label>
+              <label class="field">
+                <span class="label" data-i18n="budget">Бюджет на материалы</span>
+                <div class="input-wrap"><input id="budget" type="text" inputmode="numeric" placeholder="1 500 000" autocomplete="off"><span class="suffix">₸</span></div>
+                <small class="hint" data-i18n="budget_hint">Оставьте пустым, если бюджет не ограничен</small>
+              </label>
+              <label class="field">
+                <span class="label" data-i18n="region">Регион</span>
+                <select id="region"></select>
+              </label>
+              <div class="field">
+                <span class="label" data-i18n="climate">Климатические условия</span>
+                <div class="segmented" id="climateSeg"></div>
+                <small class="hint" id="climateHint"></small>
+              </div>
+            </div>
+            <p class="error" id="err2" hidden></p>
+          </div>
+
+          <div class="step" data-step="3">
+            <h2 data-i18n="s3_title">Что для вас важнее всего?</h2>
+            <p class="muted" data-i18n="s3_sub">Выберите до трёх критериев по порядку важности — первый важнее всего.</p>
+            <div class="prio-grid" id="prioGrid"></div>
+            <p class="error" id="err3" hidden></p>
+          </div>
+
+          <div class="wizard-nav">
+            <button class="btn ghost" id="btnBack" hidden><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="back">Назад</span></button>
+            <span class="spacer"></span>
+            <button class="btn primary" id="btnNext"><span data-i18n="next">Далее</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button class="btn primary big" id="btnRun" hidden><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><span data-i18n="run">Подобрать с ИИ</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- РЕЗУЛЬТАТ -->
+    <section id="view-result" class="view">
+      <div class="container" id="resultRoot"></div>
+    </section>
+
+    <!-- БАЗА -->
+    <section id="view-kb" class="view">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h1 data-i18n="kb_title">База строительных материалов</h1>
+            <p class="muted" data-i18n="kb_sub">Каждая запись содержит источник, дату проверки, единицы измерения и ограничения. Пустые значения — это данные, которые мы не смогли подтвердить.</p>
+          </div>
+          <span class="badge" id="kbSource"></span>
+        </div>
+        <div class="filter-row" id="kbFilter"></div>
+        <div class="kb-grid" id="kbGrid"></div>
+      </div>
+    </section>
+
+    <!-- О ИИ -->
+    <section id="view-about" class="view">
+      <div class="container" id="aboutRoot"></div>
+    </section>
+  </main>
+
+  <div class="loader" id="loader" hidden>
+    <div class="loader-card">
+      <div class="orb"><span></span><span></span><span></span></div>
+      <h3 data-i18n="loading_title">ИИ анализирует материалы</h3>
+      <ol class="loader-steps" id="loaderSteps"></ol>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>© 2026 SmartBuild AI · <span data-i18n="footer_team">Команда SMART BUILD, 9-топ</span></span>
+      <span class="muted" data-i18n="footer_note">Рекомендации носят справочный характер. Перед покупкой уточните характеристики и цены у продавца.</span>
+    </div>
+  </footer>
+
+  <script src="/lib/engine.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
