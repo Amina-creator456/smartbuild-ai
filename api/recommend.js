@@ -59,7 +59,7 @@ module.exports = async function handler(req, res) {
   const climate = String(b.climate || 'moderate');
   const area = Number(b.area_m2);
   const budget = b.budget_kzt === null || b.budget_kzt === '' || b.budget_kzt === undefined ? null : Number(b.budget_kzt);
-  const priorities = Array.isArray(b.priorities) ? b.priorities.filter(p => CRITERIA.indexOf(p) !== -1).slice(0, 3) : [];
+  const priorities = Array.isArray(b.priorities) ? [...new Set(b.priorities.filter(p => CRITERIA.indexOf(p) !== -1))].slice(0, 3) : [];
   const region = String(b.region || '').slice(0, 60);
 
   if (CATEGORIES.indexOf(category) === -1) return bad(res, 'Unknown category');
