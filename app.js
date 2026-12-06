@@ -35,7 +35,7 @@
   // ---------- Тексты RU / KK ----------
   const T = {
     ru: {
-      nav_select: 'Подбор', nav_kb: 'База материалов', nav_about: 'Как работает ИИ',
+      nav_history: 'История', history_title: 'Сохранённые подборы', history_note: 'Последние 10 результатов хранятся только в этом браузере. Их можно открыть без нового запроса к ИИ.', history_empty: 'Пока нет подборов. Пройдите подбор, чтобы сохранить результат.', open_result: 'Открыть результат', delete_result: 'Удалить', export_pdf: 'Сохранить в PDF', export_feedback: 'Скачать отзывы (JSON)', run_error: 'Не удалось загрузить данные. Проверьте соединение и повторите.', cost_note: 'Расчёт включает только материал на указанную площадь. Доставка, монтаж и запас не включены. Если цены нет, бюджет проверить нельзя.', nav_select: 'Подбор', nav_kb: 'База материалов', nav_about: 'Как работает ИИ',
       hero_eyebrow: 'ИИ-подбор строительных материалов',
       hero_title: 'Правильный материал — за минуты, а не за несколько дней',
       hero_sub: 'Укажите вид работ, бюджет, регион и что для вас важнее. ИИ сравнит материалы из нашей базы и объяснит, что выбрать и почему.',
@@ -93,7 +93,7 @@
       kb_load_err: 'Не удалось загрузить базу с сервера — показана локальная копия.'
     },
     kk: {
-      nav_select: 'Таңдау', nav_kb: 'Материалдар базасы', nav_about: 'ЖИ қалай жұмыс істейді',
+      nav_history: 'Тарих', history_title: 'Сақталған таңдаулар', history_note: 'Соңғы 10 нәтиже тек осы браузерде сақталады. Оларды ЖИ-ге жаңа сұраныссыз ашуға болады.', history_empty: 'Тарих бос. Нәтижені сақтау үшін материал таңдаңыз.', open_result: 'Нәтижені ашу', delete_result: 'Жою', export_pdf: 'PDF сақтау', export_feedback: 'Пікірлерді жүктеу (JSON)', run_error: 'Деректер жүктелмеді. Байланысты тексеріп, қайталаңыз.', cost_note: 'Есепке тек көрсетілген ауданға арналған материал кіреді. Жеткізу, монтаж және қор қосылмаған. Баға болмаса, бюджет тексерілмейді.', nav_select: 'Таңдау', nav_kb: 'Материалдар базасы', nav_about: 'ЖИ қалай жұмыс істейді',
       hero_eyebrow: 'ЖИ арқылы құрылыс материалдарын таңдау',
       hero_title: 'Дұрыс материал — бірнеше күнде емес, бірнеше минутта',
       hero_sub: 'Жұмыс түрін, бюджетті, аймақты және сіз үшін не маңызды екенін көрсетіңіз. ЖИ біздің базадағы материалдарды салыстырып, нені және неге таңдау керегін түсіндіреді.',
@@ -168,7 +168,7 @@
 
   // ---------- Состояние ----------
   const state = {
-    lang: load('sb_lang') || 'ru',
+    lang: load('sb_lang') === 'kk' ? 'kk' : 'ru',
     step: 1, category: null, climate: 'cold', climateAuto: true,
     priorities: [], materials: null, dataSource: 'local', last: null, rating: null
   };
@@ -207,8 +207,9 @@
     $$('[data-i18n]').forEach(el => { const v = t()[el.dataset.i18n]; if (typeof v === 'string') el.textContent = v; });
     $$('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === state.lang));
     renderCats(); renderRegion(); renderClimate(); renderPrios(); renderAbout();
-    if ($('#view-kb').classList.contains('active')) renderKB();
+    if ($('#view-kb').classList.contains('active')) renderKB().catch(() => { $('#kbGrid').textContent = t().run_error; });
     if (state.last) renderResult(state.last);
+    if ($('#view-history').classList.contains('active')) renderHistory();
   }
 
   // ---------- Мастер ----------
@@ -254,7 +255,7 @@
   function parseBudget() {
     const raw = $('#budget').value.replace(/[\s ₸,]/g, '');
     if (!raw) return { ok: true, value: null };
-    const n = Number(raw); return Number.isFinite(n) && n >= 0 ? { ok: true, value: n } : { ok: false };
+    const n = Number(raw); return Number.isFinite(n) && n >= 0 && n <= 1e11 ? { ok: true, value: n } : { ok: false };
   }
   function validate2() {
     const area = Number(String($('#area').value).replace(',', '.'));
@@ -266,6 +267,10 @@
 
   // ---------- Запрос ----------
   async function run() {
+    if ($('#btnRun').disabled) return;
+    if (!state.category) { show('select'); goStep(1); return; }
+    const inputError = validate2();
+    if (inputError) { show('select'); goStep(2); return showErr('#err2', inputError); }
     if (!state.priorities.length) return showErr('#err3', t().err_prio);
     const reg = REGIONS.find(r => r[0] === $('#region').value) || REGIONS[0];
     const input = {
@@ -282,21 +287,29 @@
     const t0 = Date.now();
     let data;
     try {
-      const r = await fetch('/api/recommend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      data = await r.json();
-    } catch (e) {
-      // Сервер недоступен — локальный резервный расчёт (явно помечается)
-      const mats = await getMaterials();
-      const ranking = SBEngine.rank(mats, input);
-      const byId = {}; mats.forEach(m => { byId[m.id] = m; });
-      data = { mode: 'fallback', reason: 'network', ranking, materials: ranking.results.slice(0, 6).map(x => byId[x.id]), data_source: 'local' };
-    }
-    const wait = Math.max(0, 2200 - (Date.now() - t0)); await sleep(wait);
-    clearInterval(ticker); lis.forEach(li => { li.classList.remove('active'); li.classList.add('done'); }); await sleep(300);
-    $('#loader').hidden = true; $('#btnRun').disabled = false;
-    state.last = { input, data }; state.rating = null;
-    renderResult(state.last); show('result');
+      try {
+        const ctrl = new AbortController();
+        const timeout = setTimeout(() => ctrl.abort(), 32000);
+        try {
+          const r = await fetch('/api/recommend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: ctrl.signal });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          data = await r.json();
+        } finally { clearTimeout(timeout); }
+      } catch (e) {
+        // Сервер недоступен — локальный резервный расчёт (явно помечается)
+        const mats = await getMaterials();
+        const ranking = SBEngine.rank(mats, input);
+        const byId = {}; mats.forEach(m => { byId[m.id] = m; });
+        data = { mode: 'fallback', reason: 'network', ranking, materials: ranking.results.slice(0, 6).map(x => byId[x.id]), data_source: 'local' };
+      }
+      const wait = Math.max(0, 2200 - (Date.now() - t0)); await sleep(wait);
+      clearInterval(ticker); lis.forEach(li => { li.classList.remove('active'); li.classList.add('done'); }); await sleep(300);
+      $('#loader').hidden = true; $('#btnRun').disabled = false;
+      state.last = { input, data, saved_at: new Date().toISOString() }; state.rating = null;
+      const history = readHistory(); history.unshift(state.last); save('sb_history', JSON.stringify(history.slice(0, 10)));
+      renderResult(state.last); show('result');
+    } catch (e) { showErr('#err3', t().run_error); }
+    finally { clearInterval(ticker); $('#loader').hidden = true; $('#btnRun').disabled = false; }
   }
 
   // ---------- Резервный текст (без ИИ) ----------
@@ -343,7 +356,7 @@
     const chips = `<div class="chips">
       <span class="chip">${I[input.category]}${esc(t().cat[input.category])}</span>
       <span class="chip">${I.ruler}${esc(fmtNum(input.area_m2))} м²</span>
-      <span class="chip">${I.wallet}${input.budget_kzt ? esc(fmtKZT(input.budget_kzt)) : esc(t().bst.no_budget)}</span>
+      <span class="chip">${I.wallet}${input.budget_kzt !== null ? esc(fmtKZT(input.budget_kzt)) : esc(t().bst.no_budget)}</span>
       <span class="chip">${I.pin}${esc(state.lang === 'kk' ? reg[2] : reg[1])} · ${esc(t().clim[input.climate])}</span>
       ${input.priorities.map((p, i) => `<span class="chip">${I[p]}${i + 1}. ${esc(t().crit[p])}</span>`).join('')}
     </div>`;
@@ -394,7 +407,7 @@
 
     root.innerHTML = `
       <div class="result-head"><div><h1>${esc(t().res_title)}</h1>${chips}</div></div>
-      ${mode}${summary}
+      ${mode}${summary}<p class="report-note">${esc(t().cost_note)}</p>
       <div class="rec-grid ${recs.length === 2 ? 'two' : ''}">${cards}</div>
       <section class="card block final"><div class="block-title">${I.award}<h2>${esc(t().final_title)}</h2></div>
         <div class="pick">${I.spark}${esc(L(finalM, 'name'))}</div><p>${esc(finalText)}</p>
@@ -454,10 +467,11 @@
   }
 
   function actions() {
-    return `<div class="result-actions"><button class="btn primary" id="btnNew">${I.spark.replace('<svg', '<svg width="18" height="18"')}${esc(t().new_search)}</button><button class="btn ghost" id="btnChange">${esc(t().change)}</button></div>`;
+    return `<div class="result-actions"><button class="btn primary" id="btnNew">${I.spark.replace('<svg', '<svg width="18" height="18"')}${esc(t().new_search)}</button><button class="btn ghost" id="btnPDF">${esc(t().export_pdf)}</button><button class="btn ghost" id="btnChange">${esc(t().change)}</button></div>`;
   }
   function bindActions() {
     const n = $('#btnNew'), c = $('#btnChange');
+    if ($('#btnPDF')) $('#btnPDF').onclick = () => window.print();
     if (n) n.onclick = () => { state.category = null; state.priorities = []; state.last = null; renderCats(); goStep(1); show('select'); };
     if (c) c.onclick = () => { show('select'); goStep(2); };
   }
@@ -480,6 +494,20 @@
         else if (r.status === 503) { st.className = 'fb-status warn'; st.textContent = t().fb_noconf; $('#fbSend').disabled = false; }
         else throw new Error('x');
       } catch (e) { st.className = 'fb-status warn'; st.textContent = t().fb_err; $('#fbSend').disabled = false; }
+    };
+  }
+
+  function readHistory() {
+    try { const items = JSON.parse(load('sb_history') || '[]'); return Array.isArray(items) ? items.filter(x => x && x.input && x.data && x.data.ranking && Array.isArray(x.data.materials)).slice(0, 10) : []; } catch (e) { return []; }
+  }
+  function renderHistory() {
+    const items = readHistory();
+    $('#historyRoot').innerHTML = `<h1>${esc(t().history_title)}</h1><p class="muted">${esc(t().history_note)}</p><div class="history-list">${items.length ? items.map((item, i) => `<article class="card history-item"><h2>${esc(t().cat[item.input.category] || '')} · ${esc(fmtNum(item.input.area_m2))} м²</h2><p>${esc(item.input.region)} · ${esc(item.saved_at || '')} · ${esc(item.data.mode === 'ai' ? t().mode_ai : t().mode_fb)}</p><div class="result-actions"><button class="btn primary" data-history-open="${i}">${esc(t().open_result)}</button><button class="btn ghost" data-history-delete="${i}">${esc(t().delete_result)}</button></div></article>`).join('') : `<p>${esc(t().history_empty)}</p>`}</div><div class="result-actions"><button class="btn ghost" id="exportFeedback">${esc(t().export_feedback)}</button></div>`;
+    $$('[data-history-open]').forEach(b => b.onclick = () => { state.last = items[Number(b.dataset.historyOpen)]; state.category = state.last.input.category; state.priorities = state.last.input.priorities.slice(); state.rating = null; $('#area').value = state.last.input.area_m2; $('#budget').value = state.last.input.budget_kzt === null ? '' : fmtNum(state.last.input.budget_kzt); $('#region').value = state.last.input.region_id; state.climate = state.last.input.climate; state.climateAuto = false; renderClimate(); renderResult(state.last); show('result'); });
+    $$('[data-history-delete]').forEach(b => b.onclick = () => { items.splice(Number(b.dataset.historyDelete), 1); save('sb_history', JSON.stringify(items)); renderHistory(); });
+    $('#exportFeedback').onclick = () => {
+      const blob = new Blob([load('sb_feedback') || '[]'], { type: 'application/json' });
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'SmartBuild_feedback.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
   }
 
@@ -522,7 +550,8 @@
   function show(view) {
     $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
     $$('.navlink').forEach(b => b.classList.toggle('active', b.dataset.nav === view || (view === 'result' && b.dataset.nav === 'select')));
-    if (view === 'kb') renderKB();
+    if (view === 'kb') renderKB().catch(() => { $('#kbGrid').textContent = t().run_error; });
+    if (view === 'history') renderHistory();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -543,7 +572,7 @@
       $('#err3').hidden = true; renderPrios(); return;
     }
     const f = e.target.closest('[data-f]');
-    if (f) { kbFilter = f.dataset.f; renderKB(); }
+    if (f) { kbFilter = f.dataset.f; renderKB().catch(() => { $('#kbGrid').textContent = t().run_error; }); }
   });
   $('#btnNext').onclick = () => {
     if (state.step === 1) { if (!state.category) { alertInline(); return; } goStep(2); return; }
@@ -560,5 +589,5 @@
 
   // ---------- Старт ----------
   applyLang();
-  getMaterials().then(() => renderCats());
+  getMaterials().then(() => renderCats()).catch(() => { state.kbError = true; });
 })();
